@@ -12,7 +12,8 @@ provider "aws" {
 }
 
 resource "aws_ecr_repository" "app" {
-  name = "devops-portfolio-app"
+  name         = "devops-portfolio-app"
+  force_delete = true
 }
 
 resource "aws_ecs_cluster" "main" {

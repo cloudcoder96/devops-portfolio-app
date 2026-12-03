@@ -1,0 +1,45 @@
+name: CI
+
+# Step 4, part 1 — build + test on every push.
+# This does NOT deploy to AWS: no secrets, no charges.
+# A push to main builds the Docker image, runs it, and checks /health.
+# Deploy to AWS stays manual (terraform apply) until Sulav chooses otherwise.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t devops-portfolio-app:test .
+
+      - name: Run container
+        run: docker run -d -p 5000:5000 --name portfolio-app-test devops-portfolio-app:test
+
+      - name: Wait for /health
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:5000/health; then
+              echo "healthy"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "app did not become healthy" >&2
+          docker logs portfolio-app-test
+          exit 1
+
+      - name: Check home page
+        run: curl -fsS http://localhost:5000/ | grep -q "DevOps Portfolio App"
+
+      - name: Stop test container
+        if: always()
+        run: docker stop portfolio-app-test || true
