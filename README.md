@@ -18,12 +18,15 @@ Like I said, not much:
 
 - `/` is just the home route
 - `/health` returns `{"status": "ok"}`
+- `/metrics` is where Prometheus reads the numbers from — request counts, status codes, that kind of thing
 
 That second one matters because the load balancer pings it to decide if the container is healthy. If it doesn't answer, traffic doesn't get sent there.
 
 ## What I used
 
 Python and Flask for the app, Gunicorn to run it, and Docker to package it up. On the AWS side it's ECR for the image, ECS Fargate to run it, and an Application Load Balancer in front. I wrote all the AWS setup in Terraform instead of clicking around in the console — default VPC, a couple of security groups, an IAM execution role, and CloudWatch for logs.
+
+GitHub Actions runs CI on every push — it builds the image, runs the container, and checks `/health` and the home page. For monitoring I run Prometheus and Grafana locally with Docker Compose, watching the app's `/metrics` endpoint.
 
 ## What's in here
 
@@ -32,6 +35,9 @@ devops-portfolio-app/
 ├── app.py                  # the Flask app
 ├── requirements.txt        # Flask and Gunicorn
 ├── Dockerfile
+├── docker-compose.yml      # app + Prometheus + Grafana together
+├── prometheus.yml          # tells Prometheus where to scrape
+├── .github/workflows/ci.yml
 ├── .gitignore              # keeps .terraform/, tfstate files, and secrets out of Git
 └── terraform/
     ├── main.tf             # ECR repo and ECS cluster
@@ -53,6 +59,20 @@ Then check http://localhost:5000 and http://localhost:5000/health — the second
 ```bash
 docker stop portfolio-app
 docker start portfolio-app
+```
+
+Or run it with monitoring — app, Prometheus, and Grafana all at once:
+
+```bash
+docker compose up --build -d
+```
+
+Then the app is at http://localhost:5000, Prometheus at http://localhost:9090 (check the target shows UP), and Grafana at http://localhost:3000 (admin/admin for local use). In Grafana, add Prometheus as a data source with the URL `http://prometheus:9090` — inside Docker, containers find each other by service name, not localhost. That one took me a second to get. Same reason `prometheus.yml` scrapes `app:5000`.
+
+Refresh the home page a few times and graph `flask_http_request_total` — you'll see the line jump. The little 404 line is just the browser asking for a favicon the app doesn't have.
+
+```bash
+docker compose down
 ```
 
 ## Put it on AWS
@@ -116,6 +136,6 @@ And I finally get how the AWS pieces fit together — Fargate runs the container
 
 ## What's next
 
-Step 4 is GitHub Actions — I want GitHub to build the image and check `/health` automatically every time I push, instead of me doing it by hand. After that, some basic monitoring.
+CI and monitoring are done now. Next I want the CD half — pushing the image to ECR and running Terraform from GitHub Actions with a manual approval before anything touches AWS. After that, Kubernetes.
 
 If you're learning DevOps too and any of this is useful, feel free to clone it and mess with it. That's kind of the point.
