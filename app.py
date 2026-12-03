@@ -5,7 +5,7 @@ app = Flask(__name__)
 @app.route("/")
 def home():
     return(
-        "<h1>Devops Portfolio App</h1>"
+        "<h1>DevOps Portfolio App</h1>"
         "<p>Running in Docker, Deployed with terraform.</p>"
   
     )
